@@ -3,6 +3,7 @@ import os
 
 from dotenv import load_dotenv
 from sqlalchemy import URL, create_engine
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
@@ -47,9 +48,16 @@ DATABASE_URL = URL.create(
     database=DB_NAME,
 )
 
+# On serverless hosts (Vercel) every invocation may be a fresh process behind a
+# transaction pooler, so skip client-side pooling and server-side prepared
+# statements there. Local and Docker runs keep the normal pool.
+IS_SERVERLESS = bool(os.getenv("VERCEL"))
+
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
+    connect_args={"prepare_threshold": None} if IS_SERVERLESS else {},
+    **({"poolclass": NullPool} if IS_SERVERLESS else {}),
 )
 
 SessionLocal = sessionmaker(
@@ -69,4 +77,4 @@ def get_db():
     try:
         yield db
     finally:
-        db.close()
+        db.close()

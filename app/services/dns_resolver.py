@@ -19,7 +19,12 @@ class DNSResolver:
         self.timeout = timeout
         self.lifetime = lifetime
 
-        self._resolver = dns.resolver.Resolver()
+        try:
+            self._resolver = dns.resolver.Resolver()
+        except dns.resolver.NoResolverConfiguration:
+            # Some serverless hosts ship no resolv.conf; use public resolvers.
+            self._resolver = dns.resolver.Resolver(configure=False)
+            self._resolver.nameservers = ["1.1.1.1", "8.8.8.8"]
         self._resolver.timeout = timeout
         self._resolver.lifetime = lifetime
 
