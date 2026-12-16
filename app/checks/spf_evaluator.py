@@ -5,6 +5,11 @@ from app.checks.spf_parser import parse_spf_record
 MAX_DNS_LOOKUPS = 10
 MAX_VOID_LOOKUPS = 2
 
+# Hard safety cap on DNS queries made per audit. SPF itself allows 10 lookup
+# terms, but a hostile record tree must not make this server query without end.
+MAX_TOTAL_QUERIES = 25
+MAX_DEPTH = 10
+
 
 def _extract_domain(term: dict) -> str | None:
     """
@@ -45,13 +50,27 @@ def evaluate_spf(domain: str, dns_resolver) -> dict:
         "limit_exceeded": False,
         "circular_references": [],
         "unresolved_macro_targets": [],
+        "aborted": False,
     }
 
     visited = set()
     active = set()
+    queries_made = 0
 
-    def visit(current_domain: str):
+    def visit(current_domain: str, depth: int = 0):
+        nonlocal queries_made
         current_domain = current_domain.lower().rstrip(".")
+
+        if result["aborted"]:
+            return
+
+        if depth > MAX_DEPTH or queries_made >= MAX_TOTAL_QUERIES:
+            result["aborted"] = True
+            result["errors"].append(
+                "SPF analysis stopped early: the record tree is too deep "
+                "or makes too many DNS queries."
+            )
+            return
 
         if current_domain in active:
             result["circular_references"].append(current_domain)
@@ -65,6 +84,7 @@ def evaluate_spf(domain: str, dns_resolver) -> dict:
 
         active.add(current_domain)
 
+        queries_made += 1
         dns_result = dns_resolver.query(current_domain, "TXT")
 
         if dns_result["status"] == "not_found":
@@ -139,7 +159,7 @@ def evaluate_spf(domain: str, dns_resolver) -> dict:
                     )
                     continue
 
-                visit(target)
+                visit(target, depth + 1)
 
         active.remove(current_domain)
         visited.add(current_domain)

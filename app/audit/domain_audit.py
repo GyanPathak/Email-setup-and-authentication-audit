@@ -170,7 +170,10 @@ def _add_dkim_findings(findings, dkim_check):
 def _add_dmarc_findings(findings, dmarc_check):
     status = dmarc_check.get("status")
 
-    for error in dmarc_check.get("errors", []):
+    # A missing record is reported once, by the dmarc_missing finding below.
+    errors = [] if status == "missing" else dmarc_check.get("errors", [])
+
+    for error in errors:
         severity = "unverifiable" if (
             status in ("error", "unverifiable") or _is_dns_failure(error)
         ) else "fail"

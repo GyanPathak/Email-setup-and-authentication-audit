@@ -15,4 +15,4 @@ __pycache__/
 
 # Test coverage
 .coverage
-htmlcov/
+htmlcov/!.env.example

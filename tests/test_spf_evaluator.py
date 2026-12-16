@@ -306,3 +306,21 @@ def test_repeated_include_target_is_not_queried_twice():
     ]
 
     assert len(mail_queries) == 1
+
+
+def test_hostile_include_chain_is_capped():
+    """A long chain of includes must not trigger unbounded DNS queries."""
+    responses = {
+        f"d{i}.example.com": success(
+            f"d{i}.example.com",
+            [f"v=spf1 include:d{i + 1}.example.com -all"],
+        )
+        for i in range(200)
+    }
+    resolver = FakeDNSResolver(responses)
+
+    result = evaluate_spf("d0.example.com", resolver)
+
+    assert result["aborted"] is True
+    assert result["status"] == "error"
+    assert len(resolver.calls) <= 25

@@ -1,37 +1,126 @@
-
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
-const API_URL = 'http://127.0.0.1:8000'
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+
+const STATUS_LABELS = {
+  pass: 'Passed',
+  success: 'Passed',
+  valid: 'Valid',
+  warning: 'Warning',
+  partial: 'Partial',
+  fail: 'Failed',
+  critical: 'Critical',
+  error: 'Error',
+  invalid: 'Invalid',
+  info: 'Info',
+  not_checked: 'Not checked',
+  not_found: 'Not found',
+  missing: 'Missing',
+  unverifiable: 'Unverifiable',
+  revoked: 'Revoked',
+  invalid_input: 'Invalid input',
+}
+
+// Maps an API status to one of four visual tones.
+function toneFor(status) {
+  const value = (status || '').toLowerCase()
+  if (['pass', 'success', 'valid'].includes(value)) return 'good'
+  if (['fail', 'critical', 'invalid', 'revoked', 'missing', 'error'].includes(value)) return 'bad'
+  if (['warning', 'partial', 'unverifiable', 'not_found'].includes(value)) return 'warn'
+  return 'neutral'
+}
+
+const FINDING_TITLES = {
+  spf_missing: 'No SPF record',
+  spf_dns_error: 'SPF lookup failed',
+  spf_multiple_records: 'More than one SPF record',
+  spf_invalid_syntax: 'SPF record has invalid syntax',
+  spf_multiple_all: 'SPF has more than one "all"',
+  spf_missing_all: 'SPF has no "all" mechanism',
+  spf_permissive_all: 'SPF allows any sender (+all)',
+  spf_neutral_all: 'SPF gives no clear policy (?all)',
+  spf_softfail_all: 'SPF soft-fails unlisted senders (~all)',
+  spf_ptr_deprecated: 'SPF uses the deprecated ptr mechanism',
+  spf_analysis_error: 'SPF could not be fully analysed',
+  spf_analysis_warning: 'SPF analysis is incomplete',
+  spf_dns_lookup_limit: 'SPF exceeds the 10-lookup limit',
+  dkim_not_checked: 'DKIM was not checked',
+  dkim_invalid_selector_input: 'Selectors were not valid',
+  dkim_not_found: 'DKIM selector not found',
+  dkim_unverifiable: 'DKIM lookup could not be completed',
+  dkim_invalid_input: 'Invalid DKIM selector',
+  dkim_invalid: 'DKIM record is invalid',
+  dkim_revoked: 'DKIM key has been revoked',
+  dmarc_missing: 'No DMARC record',
+  dmarc_warning: 'DMARC needs attention',
+  dmarc_error: 'DMARC could not be checked',
+}
+
+function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="currentColor" />
+      <rect x="6.5" y="9" width="19" height="14" rx="2.5" stroke="var(--paper)" strokeWidth="1.5" />
+      <path d="M7.5 11l8.5 6.5L24.5 11" stroke="var(--paper)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="24" cy="23" r="4.5" fill="var(--good)" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M22.1 23.1l1.3 1.3 2.5-2.7" stroke="#fff" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+const ICON_PROPS = {
+  width: 22,
+  height: 22,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.4,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+}
+
+function ProtocolIcon({ type }) {
+  if (type === 'spf') {
+    return (
+      <svg {...ICON_PROPS}>
+        <rect x="3.5" y="4.5" width="17" height="6" rx="1.5" />
+        <rect x="3.5" y="13.5" width="17" height="6" rx="1.5" />
+        <path d="M7 7.5h.01M7 16.5h.01M11 7.5h5M11 16.5h5" />
+      </svg>
+    )
+  }
+
+  if (type === 'dkim') {
+    return (
+      <svg {...ICON_PROPS}>
+        <circle cx="8" cy="12" r="3.5" />
+        <path d="M11.5 12H21M17.5 12v3M20.5 12v2" />
+      </svg>
+    )
+  }
+
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M12 3.5l7.5 2.7v5.6c0 4.4-3 7.6-7.5 8.7-4.5-1.1-7.5-4.3-7.5-8.7V6.2L12 3.5z" />
+      <path d="M8.8 12l2.2 2.2 4.2-4.4" />
+    </svg>
+  )
+}
 
 function StatusBadge({ status }) {
   const value = (status || 'unknown').toLowerCase()
 
-  const labels = {
-    pass: 'Passed',
-    success: 'Passed',
-    valid: 'Valid',
-    warning: 'Warning',
-    partial: 'Partial',
-    fail: 'Failed',
-    error: 'Error',
-    invalid: 'Invalid',
-    not_checked: 'Not checked',
-    not_found: 'Not found',
-    unverifiable: 'Unverifiable',
-    revoked: 'Revoked',
-  }
-
   return (
-    <span className={`status-badge ${value}`}>
-      <span className="status-dot" />
-      {labels[value] || value.replaceAll('_', ' ')}
+    <span className={`badge tone-${toneFor(value)}`}>
+      <span className="badge-dot" aria-hidden="true" />
+      {STATUS_LABELS[value] || value.replaceAll('_', ' ')}
     </span>
   )
 }
 
-
-function CopyButton({ value }) {
+function CopyButton({ value, label = 'Copy' }) {
   const [copied, setCopied] = useState(false)
 
   async function handleCopy() {
@@ -50,198 +139,176 @@ function CopyButton({ value }) {
       className="copy-button"
       onClick={handleCopy}
       disabled={!value}
-      title={copied ? 'Copied!' : 'Copy record'}
-aria-label={copied ? 'Copied' : 'Copy record'}
+      aria-label={copied ? 'Copied' : label}
     >
-      {copied ? (
-  <span aria-label="Copied">✓</span>
-) : (
-  <svg
-    width="15"
-    height="15"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="8" y="8" width="13" height="13" rx="2" />
-    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-  </svg>
-)}
-
-
+      {copied ? 'Copied' : label}
     </button>
   )
 }
 
-
-function DetailRow({ label, value }) {
-  if (value === undefined || value === null || value === '') return null
-
+function RecordBlock({ value }) {
   return (
-    <div className="detail-row">
-      <span>{label}</span>
-      <strong>{String(value)}</strong>
+    <div className="record-block">
+      <code>{value}</code>
+      <CopyButton value={value} />
     </div>
   )
 }
 
-function ProtocolCard({ type, name, description, status, summary, record }) {
-  const dkimNotChecked = type === 'dkim' && status === 'not_checked'
+function ProtocolCard({ type, name, description, status, record, children }) {
+  const label = type.toUpperCase()
 
   return (
-    <article className={`protocol-card ${type}`}>
+    <article className={`protocol-card tone-${toneFor(status)}`}>
       <div className="protocol-top">
-        <span className={`protocol-mark ${type}`}>
-          {type.toUpperCase()}
+        <span className="protocol-icon">
+          <ProtocolIcon type={type} />
         </span>
         <StatusBadge status={status} />
       </div>
 
-      <h3>{name}</h3>
+      <div className="protocol-heading">
+        <h3>{label}</h3>
+        <span>{name}</span>
+      </div>
       <p className="protocol-description">{description}</p>
 
-      <div className="protocol-summary">
-        {dkimNotChecked ? 'Not checked' : summary}
+      <div className="protocol-body">
+        {record ? <RecordBlock value={record} /> : children}
       </div>
-
-      {dkimNotChecked && (
-        <div className="dkim-help">
-          <p>
-            No DKIM selector was provided. MailGuard couldn't locate
-            the DKIM public key without a selector.
-          </p>
-
-          <strong>How to find your selector</strong>
-
-          <ol>
-            <li>Send yourself an email from your domain.</li>
-            <li>
-              Open that email's original headers or select
-              "Show original".
-            </li>
-            <li>
-              Find the <code>DKIM-Signature</code> header.
-            </li>
-            <li>
-              Look for <code>s=</code>, for example <code>s=nc2048</code>.
-            </li>
-          </ol>
-
-          <div className="dkim-example">
-            <strong>Example</strong>
-            <p>
-              If the header contains <code>s=nc2048</code>, enter
-              <code> nc2048 </code> as your selector.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {record && (
-        <details className="technical-details">
-          <summary>View DNS record</summary>
-          <pre>{record}</pre>
-        </details>
-      )}
     </article>
   )
 }
 
-
+function SelectorHelp() {
+  return (
+    <details className="help-details">
+      <summary>How to find your selector</summary>
+      <ol>
+        <li>Send yourself an email from your domain.</li>
+        <li>Open the message and choose “Show original” or “View headers”.</li>
+        <li>
+          Find the <code>DKIM-Signature</code> header and look for{' '}
+          <code>s=</code>. If it reads <code>s=selector1</code>, the selector
+          is <code>selector1</code>.
+        </li>
+      </ol>
+    </details>
+  )
+}
 
 function FindingCard({ finding, index }) {
-  const findingTitles = {
-    dkim_not_found: 'DKIM selector not found',
-    dkim_not_checked: 'DKIM was not checked',
-    dkim_unverifiable: 'DKIM lookup could not be completed',
-    dkim_invalid_input: 'Invalid DKIM selector',
-    dkim_invalid: 'DKIM record is invalid',
-    dkim_revoked: 'DKIM key has been revoked',
-  }
-
   const title =
-    findingTitles[finding.code] ||
-    `${finding.check?.toUpperCase() || 'GENERAL'} finding`
+    FINDING_TITLES[finding.code] ||
+    `${finding.check?.toUpperCase() || 'General'} finding`
 
   return (
-    <article className="finding" key={`${finding.code}-${index}`}>
-      <div className="finding-number">
-        {String(index + 1).padStart(2, '0')}
-      </div>
+    <article className={`finding tone-${toneFor(finding.severity)}`}>
+      <header className="finding-head">
+        <span className="finding-index">{String(index + 1).padStart(2, '0')}</span>
+        <h4>{title}</h4>
+        <StatusBadge status={finding.severity} />
+      </header>
 
-      <div className="finding-content">
-        <div className="finding-top">
-          <strong>{title}</strong>
-          <StatusBadge status={finding.severity} />
-        </div>
-
-        <div className="finding-section">
-          <span className="finding-label">WHAT WE FOUND</span>
+      <div className="finding-body">
+        <section>
+          <h5>What we found</h5>
           <p>{finding.message}</p>
-          <small className="finding-code">
-            {finding.selector ? `SELECTOR: ${finding.selector} · ` : ''}
+          <span className="finding-code">
+            {finding.selector ? `selector ${finding.selector} · ` : ''}
             {finding.code}
-          </small>
-        </div>
+          </span>
+        </section>
 
         {finding.why_it_matters && (
-          <div className="finding-section">
-            <span className="finding-label">WHY THIS MATTERS</span>
+          <section>
+            <h5>Why it matters</h5>
             <p>{finding.why_it_matters}</p>
-          </div>
+          </section>
         )}
 
         {finding.recommendation && (
-          <div className="recommendation">
-            <strong>RECOMMENDED ACTION</strong>
+          <section className="callout">
+            <h5>Recommended action</h5>
             <p>{finding.recommendation}</p>
-          </div>
+          </section>
         )}
 
         {finding.dns_example && (
-          <div className="dns-example">
-            <span className="finding-label">DNS EXAMPLE</span>
+          <section>
+            <h5>DNS example</h5>
             <p>{finding.dns_example.label}</p>
 
-            <div className="dns-example-record">
-              <strong>Current record</strong>
-              <pre>{finding.dns_example.current_record}</pre>
-              <CopyButton value={finding.dns_example.current_record} />
+            <div className="example-records">
+              <div>
+                <span className="mini-label">Current record</span>
+                <RecordBlock value={finding.dns_example.current_record} />
+              </div>
+              <div>
+                <span className="mini-label">Optional alternative to review</span>
+                <RecordBlock value={finding.dns_example.alternative_record} />
+              </div>
             </div>
 
-            <div className="dns-example-record">
-              <strong>Optional alternative to review</strong>
-              <pre>{finding.dns_example.alternative_record}</pre>
-              <CopyButton value={finding.dns_example.alternative_record} />
-            </div>
-
-            <p className="dns-example-note">{finding.dns_example.note}</p>
-          </div>
+            <p className="note">{finding.dns_example.note}</p>
+          </section>
         )}
 
-                {(finding.caution || finding.verification) && (
-          <div className="finding-guidance">
+        {(finding.caution || finding.verification) && (
+          <div className="guidance">
             {finding.caution && (
-              <div className="finding-caution">
-                <strong>CAUTION</strong>
+              <section>
+                <h5>Before you change anything</h5>
                 <p>{finding.caution}</p>
-              </div>
+              </section>
             )}
-
             {finding.verification && (
-              <div className="finding-verification">
-                <strong>VERIFY</strong>
+              <section>
+                <h5>How to verify</h5>
                 <p>{finding.verification}</p>
-              </div>
+              </section>
             )}
           </div>
         )}
       </div>
     </article>
+  )
+}
+
+function Overview() {
+  const items = [
+    {
+      type: 'spf',
+      title: 'SPF',
+      text: 'Lists the servers allowed to send email for your domain.',
+    },
+    {
+      type: 'dkim',
+      title: 'DKIM',
+      text: 'Signs outgoing mail so receivers can detect tampering.',
+    },
+    {
+      type: 'dmarc',
+      title: 'DMARC',
+      text: 'Tells receivers what to do when SPF and DKIM checks fail.',
+    },
+  ]
+
+  return (
+    <section className="overview" aria-label="What gets checked">
+      <h2 className="section-label">What gets checked</h2>
+      <div className="overview-grid">
+        {items.map((item) => (
+          <div className="overview-item" key={item.type}>
+            <span className="protocol-icon">
+              <ProtocolIcon type={item.type} />
+            </span>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -252,6 +319,14 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [activeFindingTab, setActiveFindingTab] = useState('')
+  const resultsRef = useRef(null)
+
+  // Bring a fresh report into view once it renders.
+  useEffect(() => {
+    if (audit && resultsRef.current) {
+      resultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [audit])
 
   async function runAudit(event) {
     event.preventDefault()
@@ -297,11 +372,20 @@ function App() {
         )
       }
 
+      // The API reports bad input as a normal response; show it as an error
+      // instead of rendering an empty report.
+      if (data.overall_status === 'invalid_input') {
+        setAudit(null)
+        setError(data.errors?.[0] || 'Enter a valid domain, such as example.com.')
+        return
+      }
+
+      setActiveFindingTab('')
       setAudit(data)
     } catch (err) {
       setError(
         err.message === 'Failed to fetch'
-          ? 'Could not connect to the backend. Check that FastAPI is running on port 8000 and CORS is configured.'
+          ? 'Could not reach the audit service. Check that the API is running and that CORS allows this origin.'
           : err.message,
       )
     } finally {
@@ -312,38 +396,34 @@ function App() {
   const checks = audit?.checks || {}
   const findings = audit?.findings || []
 
-  const actionableFindings = findings.filter(
-  (finding) => finding.severity !== 'info'
-)
+  const informationalFindings = findings.filter(
+    (finding) => finding.severity === 'info',
+  )
 
-const informationalFindings = findings.filter(
-  (finding) => finding.severity === 'info'
-)
+  const criticalFindings = findings.filter((finding) =>
+    ['critical', 'fail'].includes(finding.severity),
+  )
 
-const criticalFindings = findings.filter(
-  (finding) => ['critical', 'fail'].includes(finding.severity)
-)
+  const warningFindings = findings.filter(
+    (finding) =>
+      finding.severity !== 'info' &&
+      !['critical', 'fail'].includes(finding.severity),
+  )
 
-const warningFindings = findings.filter(
-  (finding) =>
-    finding.severity !== 'info' &&
-    !['critical', 'fail'].includes(finding.severity)
-)
+  const findingTabs = [
+    { id: 'critical', label: 'Critical', items: criticalFindings },
+    { id: 'warning', label: 'Warnings', items: warningFindings },
+    { id: 'info', label: 'Notes', items: informationalFindings },
+  ]
 
-const findingTabs = [
-  { id: 'info', label: 'Informational notes', items: informationalFindings },
-  { id: 'warning', label: 'Warnings', items: warningFindings },
-  { id: 'critical', label: 'Critical', items: criticalFindings },
-]
+  // Open on the most severe tab that has findings.
+  const defaultFindingTab =
+    findingTabs.find((tab) => tab.items.length > 0) || findingTabs[0]
 
-const defaultFindingTab =
-  findingTabs.find((tab) => tab.items.length > 0) || findingTabs[0]
+  const selectedFindingTab =
+    findingTabs.find((tab) => tab.id === activeFindingTab) || defaultFindingTab
 
-const selectedFindingTab =
-  findingTabs.find((tab) => tab.id === activeFindingTab) ||
-  defaultFindingTab
-
-const visibleFindings = selectedFindingTab.items
+  const visibleFindings = selectedFindingTab.items
 
   const spf = checks.spf || {}
   const spfConfig = spf.configuration || {}
@@ -354,264 +434,227 @@ const visibleFindings = selectedFindingTab.items
   const spfRecord = spfConfig.record
   const dmarcRecord = dmarc.record
 
-  const protocols = [
-    {
-      type: 'spf',
-      name: 'Sender Policy Framework',
-      description: 'Controls which mail servers are authorised to send email for this domain.',
-      status: spfStatus,
-      summary: spfRecord || 'No SPF record information was returned.',
-      record: spfRecord,
-    },
-    {
-      type: 'dkim',
-      name: 'DomainKeys Identified Mail',
-      description: 'Uses a cryptographic public key stored in DNS to help verify email authenticity and detect message tampering.',
-      status: dkim.status,
-      summary: dkim.selectors_checked?.length
-        ? `${dkim.selectors_checked.length} selector(s) checked`
-        : 'No selector supplied. DKIM has not been checked.',
-      record: null,
-    },
-    {
-      type: 'dmarc',
-      name: 'Domain-based Message Authentication',
-      description: 'Tells receiving mail servers how to handle messages that fail authentication.',
-      status: dmarc.status,
-      summary: dmarcRecord || 'No DMARC record information was returned.',
-      record: dmarcRecord,
-    },
-  ]
+  const dkimNotChecked = dkim.status === 'not_checked'
 
-const protocolStatuses = [
-  spfStatus,
-  dkim.status,
-  dmarc.status,
-]
+  const protocolStatuses = [spfStatus, dkim.status, dmarc.status]
 
-const assessedCount = protocolStatuses.filter(
-  (status) => status && status !== 'not_checked'
-).length
+  const assessedCount = protocolStatuses.filter(
+    (status) => status && status !== 'not_checked',
+  ).length
 
-const passedCount = protocolStatuses.filter(
-  (status) => ['pass', 'success', 'valid'].includes(status)
-).length
+  const passedCount = protocolStatuses.filter((status) =>
+    ['pass', 'success', 'valid'].includes(status),
+  ).length
 
-const needsReviewCount = assessedCount - passedCount
+  const needsReviewCount = assessedCount - passedCount
+
+  const summaryLine =
+    assessedCount === 0
+      ? 'No checks could be assessed.'
+      : needsReviewCount === 0
+        ? 'Every assessed check passed.'
+        : `${needsReviewCount} of ${assessedCount} assessed ${
+            assessedCount === 1 ? 'check needs' : 'checks need'
+          } attention.`
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">M</div>
-          <div>
-            <div className="brand-name">MailGuard</div>
-            <div className="brand-caption">Email authentication</div>
-          </div>
-        </div>
-
-        <div className="workspace-box">
-          <span>WORKSPACE</span>
-          <strong>Agency workspace</strong>
-        </div>
-
-        <div className="sidebar-label">WORKSPACE</div>
-
-        <nav className="nav-links">
-          <a className="nav-link active" href="#audit">
-            <span className="nav-symbol">◎</span>
-            Domain audit
+    <div className="page">
+      <header className="site-header">
+        <div className="container header-inner">
+          <a className="wordmark" href="/" aria-label="Email Audit home">
+            <BrandMark />
+            <span>Email Audit</span>
           </a>
-          <div className="nav-link disabled">
-            <span className="nav-symbol">↻</span>
-            Audit history
-            <span className="coming-soon">Soon</span>
-          </div>
-          <div className="nav-link disabled">
-            <span className="nav-symbol">⚙</span>
-            Settings
-            <span className="coming-soon">Soon</span>
-          </div>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="sidebar-note">
-            <span className="note-symbol">i</span>
-            <div>
-              <strong>About MailGuard</strong>
-              <p>Understand and improve your domain's email authentication.</p>
-            </div>
-          </div>
-          <div className="sidebar-footer">MAILGUARD · MVP</div>
+          <nav aria-label="Primary">
+            <a className="nav-link" href={`${API_URL}/docs`} target="_blank" rel="noreferrer">
+              API docs
+            </a>
+          </nav>
         </div>
-      </aside>
+      </header>
 
-      <main className="main-content">
-        <header className="topbar">
-          <div className="breadcrumb">
-            Workspace <span>/</span> <strong>Domain audit</strong>
-          </div>
-          <div className="topbar-right">
-            <span className="environment-label">Development workspace</span>
-            <span className="topbar-avatar">MG</span>
-          </div>
-        </header>
+      <main className="container main">
+        <section className="hero">
+          <p className="eyebrow">SPF · DKIM · DMARC</p>
+          <h1>
+            Is your domain’s email <em>properly authenticated?</em>
+          </h1>
+          <p className="lede">
+            Enter a domain to inspect its email authentication records. You get
+            a plain-English report on what is configured, what is missing, and
+            what to fix first.
+          </p>
 
-        <div className="page-content" id="audit">
-          <section className="page-heading">
+          <form className="audit-form" onSubmit={runAudit} noValidate>
+            <div className="field field-domain">
+              <label htmlFor="domain">Domain</label>
+              <input
+                id="domain"
+                type="text"
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck="false"
+                placeholder="example.com"
+                value={domain}
+                onChange={(e) => setDomain(e.target.value)}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'form-error' : undefined}
+              />
+            </div>
+
+            <div className="field field-selector">
+              <label htmlFor="selectors">
+                DKIM selector <span>optional</span>
+              </label>
+              <input
+                id="selectors"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck="false"
+                placeholder="selector1, google"
+                value={selectors}
+                onChange={(e) => setSelectors(e.target.value)}
+              />
+            </div>
+
+            <button className="primary-button" type="submit" disabled={loading}>
+              {loading ? 'Auditing…' : 'Run audit'}
+              {!loading && (
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+          </form>
+
+          <p className="form-hint">
+            Separate several selectors with commas. DKIM can only be checked
+            when you supply a selector.
+          </p>
+
+          {error && (
+            <div className="error-message" id="form-error" role="alert">
+              {error}
+            </div>
+          )}
+        </section>
+
+        {!audit && !loading && <Overview />}
+
+        {loading && (
+          <section className="loading-state" role="status" aria-live="polite">
+            <span className="spinner" aria-hidden="true" />
             <div>
-              <div className="eyebrow">AUDITING ENGINE / DOMAIN SECURITY</div>
-              <h1>Email authentication overview</h1>
-              <p>
-                Inspect your domain's email security configuration and
-                understand what needs attention.
-              </p>
+              <h2>Auditing {domain.trim() || 'your domain'}</h2>
+              <p>Looking up DNS records and analysing each protocol.</p>
             </div>
-            <div className="heading-tag">DNS AUDIT</div>
           </section>
+        )}
 
-          <section className="audit-form-card">
-            <div className="form-heading">
-              <div>
-                <span className="section-kicker">NEW INSPECTION</span>
-                <h2>Run a domain audit</h2>
-                <p>Enter a domain to inspect its SPF, DKIM and DMARC records.</p>
-              </div>
-              <div className="form-mark">01</div>
-            </div>
-
-            <form onSubmit={runAudit}>
-              <div className="form-fields">
-                <label className="field domain-field">
-                  <span>Target domain <b>*</b></span>
-                  <input
-                    type="text"
-                    placeholder="example.com"
-                    value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    required
-                  />
-                </label>
-
-                <label className="field selector-field">
-                  <span>
-                    DKIM selector <small>OPTIONAL</small>
-                  </span>
-                  <input
-                    type="text"
-                    placeholder="google, selector1"
-                    value={selectors}
-                    onChange={(e) => setSelectors(e.target.value)}
-                  />
-                </label>
-
-                <button className="audit-button" type="submit" disabled={loading}>
-                  {loading ? 'Checking...' : 'Run audit'}
-                  <span aria-hidden="true">→</span>
-                </button>
-              </div>
-
-              <div className="form-bottom">
-                <p>
-                  Multiple selectors can be separated by commas. Leave blank
-                  if you don't know your DKIM selector.
-                </p>
-                <span>DNS RECORD INSPECTION</span>
-              </div>
-            </form>
-
-            {error && <div className="error-message">{error}</div>}
-          </section>
-
-          {!audit && !loading && (
-            <section className="empty-state">
-              <div className="empty-symbol">◎</div>
-              <div>
-                <span className="section-kicker">READY WHEN YOU ARE</span>
-                <h2>Your domain report will appear here</h2>
-                <p>
-                  Run an audit to see your authentication status, DNS records
-                  and recommended actions.
+        {audit && !loading && (
+          <section className="results" aria-label="Audit results" ref={resultsRef}>
+            <div className={`report-head tone-${toneFor(audit.overall_status)}`}>
+              <div className="report-title">
+                <p className="eyebrow">Audit report</p>
+                <h2>{audit.domain}</h2>
+                <p className="muted">
+                  {audit.root_domain && audit.root_domain !== audit.domain
+                    ? `Root domain ${audit.root_domain} · `
+                    : ''}
+                  {summaryLine}
                 </p>
               </div>
-            </section>
-          )}
 
-          {loading && (
-            <section className="loading-state">
-              <div className="loader" />
-              <strong>Inspecting your domain</strong>
-              <p>Retrieving DNS records and analysing authentication settings.</p>
-            </section>
-          )}
+              <div className="report-status">
+                <span className="mini-label">Overall</span>
+                <StatusBadge status={audit.overall_status} />
+              </div>
+            </div>
 
-          {audit && (
-            <section className="results-section">
-              <div className="audit-overview">
-                <div className="overview-domain">
-                  <div className="domain-symbol">◎</div>
-                  <div>
-                    <span className="section-kicker">AUDIT REPORT</span>
-                    <h2>{audit.domain}</h2>
-                    <p>
-                      Root domain: {audit.root_domain || audit.domain}
+            <dl className="stats">
+              <div>
+                <dt>Assessed</dt>
+                <dd>{assessedCount}<span>/3</span></dd>
+              </div>
+              <div>
+                <dt>Passed</dt>
+                <dd>{passedCount}</dd>
+              </div>
+              <div>
+                <dt>Need attention</dt>
+                <dd>{needsReviewCount}</dd>
+              </div>
+              <div>
+                <dt>Findings</dt>
+                <dd>{findings.length}</dd>
+              </div>
+            </dl>
+
+            <div className="protocol-grid">
+              <ProtocolCard
+                type="spf"
+                name="Sender Policy Framework"
+                description="Which servers may send email for this domain."
+                status={spfStatus}
+                record={spfRecord}
+              >
+                <p className="empty-note">No SPF record was returned.</p>
+              </ProtocolCard>
+
+              <ProtocolCard
+                type="dkim"
+                name="DomainKeys Identified Mail"
+                description="A public key in DNS that verifies message signatures."
+                status={dkim.status}
+              >
+                {dkimNotChecked ? (
+                  <>
+                    <p className="empty-note">
+                      Add a selector above to check DKIM.
                     </p>
-                  </div>
-                </div>
-                <div className="overview-status">
-                  <span>OVERALL STATUS</span>
-                  <StatusBadge status={audit.overall_status} />
-                </div>
-              </div>
-
-              <div className="results-intro">
-                <div>
-                  <h2>Authentication checks</h2>
-                  <p>
-                    {assessedCount} protocols assessed · {passedCount} passed · {needsReviewCount} needs review.
-                    below.
+                    <SelectorHelp />
+                  </>
+                ) : (
+                  <p className="empty-note">
+                    {dkim.selectors_checked?.length || 0} selector
+                    {dkim.selectors_checked?.length === 1 ? '' : 's'} checked.
                   </p>
-                </div>
-                <span className="results-count">03 PROTOCOLS</span>
-              </div>
+                )}
+              </ProtocolCard>
 
-              <div className="check-grid">
-                {protocols.map((protocol) => (
-                  <ProtocolCard key={protocol.type} {...protocol} />
-                ))}
-              </div>
+              <ProtocolCard
+                type="dmarc"
+                name="Domain-based Message Authentication"
+                description="What receivers should do when a message fails checks."
+                status={dmarc.status}
+                record={dmarcRecord}
+              >
+                <p className="empty-note">No DMARC record was returned.</p>
+              </ProtocolCard>
+            </div>
 
-
-              {dkim.selectors_checked?.length > 0 && (
-                <section className="detail-card">
-                  <div className="section-title">
-                    <div>
-                      <span className="section-kicker">SELECTOR INSPECTION</span>
-                      <h3>DKIM selector details</h3>
-                      <p>DNS lookup results for the supplied selectors.</p>
-                    </div>
+            {dkim.selectors_checked?.length > 0 && (
+              <section className="panel">
+                <header className="panel-head">
+                  <div>
+                    <h3>DKIM selectors</h3>
+                    <p>DNS lookup results for the selectors you supplied.</p>
                   </div>
+                </header>
 
+                <ul className="selector-list">
                   {dkim.selectors_checked.map((item) => (
-                    <div className="selector-result" key={item.selector}>
-                      <div className="selector-info">
+                    <li className="selector-item" key={item.selector}>
+                      <div className="selector-main">
                         <strong>{item.selector}</strong>
-                        <p>{item.record_name || 'Record name unavailable'}</p>
+                        <code>{item.record_name || 'Record name unavailable'}</code>
 
-                        <details className="technical-details">
-                          <summary>View DNS details</summary>
-
-                          {item.error && (
-                            <p className="selector-error">{item.error}</p>
-                          )}
-
-                          {item.record && (
-                            <>
-                              <strong>DNS TXT record</strong>
-                              <pre>{item.record}</pre>
-                            </>
-                          )}
-
+                        <details className="help-details">
+                          <summary>DNS details</summary>
+                          {item.error && <p className="selector-error">{item.error}</p>}
+                          {item.record && <RecordBlock value={item.record} />}
                           {!item.error && !item.record && (
                             <p>DNS lookup status: {item.status}</p>
                           )}
@@ -619,93 +662,85 @@ const needsReviewCount = assessedCount - passedCount
                       </div>
 
                       <StatusBadge status={item.status} />
-                    </div>
+                    </li>
                   ))}
-                </section>
-              )}
+                </ul>
+              </section>
+            )}
 
+            <section className="panel">
+              <header className="panel-head">
+                <div>
+                  <h3>Findings and recommended actions</h3>
+                  <p>
+                    Issues found, plus anything the audit could not verify.
+                  </p>
+                </div>
+              </header>
 
-
-                <section className="detail-card findings-card">
-                  <div className="section-title">
-                    <div>
-                      <span className="section-kicker">AUDIT SUMMARY</span>
-                      <h3>Findings & recommended actions</h3>
-                      <p>
-                        Issues identified by the DNS checks and information about
-                        anything the audit could not verify.
-                      </p>
-                    </div>
-
-                    <span className="finding-count">
-                      {findings.length} {findings.length === 1 ? 'finding' : 'findings'}
-                    </span>
+              {findings.length === 0 ? (
+                <div className="all-clear">
+                  <span className="all-clear-mark" aria-hidden="true">✓</span>
+                  <div>
+                    <strong>No findings</strong>
+                    <p>The checked records raised no issues.</p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="segmented" role="group" aria-label="Filter findings">
+                    {findingTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={selectedFindingTab.id === tab.id ? 'active' : ''}
+                        aria-pressed={selectedFindingTab.id === tab.id}
+                        onClick={() => setActiveFindingTab(tab.id)}
+                      >
+                        {tab.label}
+                        <span>{tab.items.length}</span>
+                      </button>
+                    ))}
                   </div>
 
-                  {findings.length === 0 ? (
-                    <div className="no-findings">
-                      <span className="success-symbol">✓</span>
-                      <div>
-                        <strong>No findings returned</strong>
-                        <p>
-                          The current validation rules did not identify any
-                          findings in the checked records.
-                        </p>
-                      </div>
+                  {visibleFindings.length > 0 ? (
+                    <div className="findings-list">
+                      {visibleFindings.map((finding, index) => (
+                        <FindingCard
+                          key={`${finding.code}-${finding.selector || index}`}
+                          finding={finding}
+                          index={index}
+                        />
+                      ))}
                     </div>
                   ) : (
-                    <>
-                      <div className="finding-tabs" role="group" aria-label="Filter findings">
-                        {findingTabs.map((tab) => (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            className={`finding-tab ${
-                              selectedFindingTab.id === tab.id ? 'active' : ''
-                            }`}
-                            aria-pressed={selectedFindingTab.id === tab.id}
-                            onClick={() => setActiveFindingTab(tab.id)}
-                          >
-                            <span>{tab.label}</span>
-                            <span className="finding-tab-count">{tab.items.length}</span>
-                          </button>
-                        ))}
+                    <div className="all-clear quiet">
+                      <div>
+                        <strong>Nothing under {selectedFindingTab.label.toLowerCase()}</strong>
+                        <p>This audit has no findings in this category.</p>
                       </div>
-
-                      {visibleFindings.length > 0 ? (
-                        <div className="findings-list">
-                          {visibleFindings.map((finding, index) => (
-                            <FindingCard
-                              key={`${finding.code}-${index}`}
-                              finding={finding}
-                              index={index}
-                            />
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="no-findings">
-                          <strong>No {selectedFindingTab.label.toLowerCase()}.</strong>
-                          <p>There are no findings in this category for the current audit.</p>
-                        </div>
-                      )}
-                    </>
+                    </div>
                   )}
-                </section>
-
-
-              <div className="audit-meta">
-                <span>Audit ID: {audit.audit_id}</span>
-                <span>Results generated from DNS validation</span>
-              </div>
+                </>
+              )}
             </section>
-          )}
 
-          <footer className="page-footer">
-            <span>MailGuard · Email authentication insights</span>
-            <span>Rule-based DNS analysis</span>
-          </footer>
-        </div>
+            <footer className="report-meta">
+              <span>
+                Audit ID <code>{audit.audit_id}</code>
+              </span>
+              <span>Generated from live DNS lookups</span>
+            </footer>
+          </section>
+        )}
       </main>
+
+      <footer className="site-footer">
+        <div className="container footer-inner">
+          <span>Email Audit</span>
+          <span>Rule-based DNS analysis. No emails are sent or read.</span>
+        </div>
+      </footer>
     </div>
   )
 }

@@ -26,12 +26,26 @@ rate_limiter = InMemoryRateLimiter(
 )
 
 
+def get_client_ip(request: Request) -> str:
+    """
+    Return the caller's IP address.
+
+    X-Forwarded-For is only trusted when TRUST_PROXY_HEADERS is enabled,
+    i.e. when the API runs behind a reverse proxy you control. Otherwise
+    anyone could spoof the header and dodge the rate limit.
+    """
+    if os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[-1].strip() or "unknown"
+
+    return request.client.host if request.client else "unknown"
+
+
 def enforce_rate_limit(request: Request):
-    client_ip = (
-        request.client.host
-        if request.client
-        else "unknown"
-    )
+    client_ip = get_client_ip(request)
 
     allowed, retry_after = rate_limiter.is_allowed(client_ip)
 
@@ -51,8 +65,12 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173",
+        ).split(",")
+        if origin.strip()
     ],
     allow_credentials=False,
     allow_methods=["*"],

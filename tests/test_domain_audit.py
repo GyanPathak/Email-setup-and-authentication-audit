@@ -702,3 +702,33 @@ def test_unknown_finding_code_uses_fallback_explanation():
     )
 
     assert explanation == DEFAULT_EXPLANATION
+
+
+def test_missing_dmarc_is_reported_once(monkeypatch):
+    """The real DMARC checker also lists 'not found' in errors; no duplicate."""
+    import app.audit.domain_audit as audit
+
+    monkeypatch.setattr(
+        audit, "check_spf",
+        lambda domain, resolver: {"status": "pass", "record": "v=spf1 -all", "issues": []},
+    )
+    monkeypatch.setattr(
+        audit, "evaluate_spf",
+        lambda domain, resolver: {
+            "status": "success", "errors": [], "warnings": [], "limit_exceeded": False,
+        },
+    )
+    monkeypatch.setattr(
+        audit, "check_dmarc",
+        lambda domain, resolver: {
+            "status": "missing",
+            "errors": ["No DMARC TXT record found at _dmarc.example.com."],
+            "warnings": [],
+        },
+    )
+
+    result = run_domain_audit("example.com", make_resolver())
+
+    dmarc_findings = [f for f in result["findings"] if f["check"] == "dmarc"]
+    assert [f["code"] for f in dmarc_findings] == ["dmarc_missing"]
+    assert result["overall_status"] == "fail"

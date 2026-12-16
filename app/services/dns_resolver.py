@@ -112,12 +112,4 @@ class DNSResolver:
             result["status"] = "network_error"
             result["error"] = "An unexpected DNS error occurred."
 
-        except dns.resolver.NoNameservers:
-            result["status"] = "network_error"
-            result["error"] = "No DNS server returned a usable response."
-
-        except (OSError, dns.exception.DNSException):
-            result["status"] = "network_error"
-            result["error"] = "A DNS or network error occurred."
-
         return result

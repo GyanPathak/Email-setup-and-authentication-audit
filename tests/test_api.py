@@ -661,3 +661,19 @@ def test_audit_and_recheck_share_rate_limit(monkeypatch):
         )
 
     assert response.status_code == 429
+
+def test_forwarded_header_ignored_unless_trusted(monkeypatch):
+    from starlette.requests import Request
+    from app.main import get_client_ip
+
+    scope = {
+        "type": "http",
+        "headers": [(b"x-forwarded-for", b"1.1.1.1, 9.9.9.9")],
+        "client": ("10.0.0.5", 1234),
+    }
+
+    monkeypatch.delenv("TRUST_PROXY_HEADERS", raising=False)
+    assert get_client_ip(Request(scope)) == "10.0.0.5"
+
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    assert get_client_ip(Request(scope)) == "9.9.9.9"
